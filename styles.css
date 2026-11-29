@@ -1,59 +1,78 @@
-/* =====================================================================
-   styles.css  ·  YOUR BRAND
-   ---------------------------------------------------------------------
-   This one file is your brand guide. Every page that links to it gets
-   the same font, the same colors and the same spacing.
-   Change a color here once, and every page changes.
+/* styles.css · shared by every page on the site */
 
-   Use the same font and colors you picked for your Excel menu images,
-   so the menu and the pages look like one brand.
-   ===================================================================== */
+:root {
+  --brand: #900d03;
+  --ink: #2b2b2b;
+  --muted: #666666;
+  --bg: #f6f4f2;
+  --card: #ffffff;
+}
+
+* { box-sizing: border-box; }
 
 body {
-    font-family: "Comic Sans MS", "Comic Sans", cursive;
-    background-color: #FFFFFF;
-    color: #2b2b2b;
-    margin: 0;
-    padding: 0 20px 40px 20px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+  margin: 0;
+  padding: 24px 16px 40px;
+  line-height: 1.6;
 }
 
-/* the menu at the top of every page */
-nav {
-    background-color: #2b2b2b;
-    padding: 14px;
-    text-align: center;
+main {
+  max-width: 760px;
+  margin: 0 auto;
 }
 
-/* every image inside the menu is forced to the same height.
-   If your images still look different sizes, their WIDTHS are
-   different: go back to Excel and make every cell the same size. */
-nav img {
-    height: 50px;
-    margin: 4px;
-    vertical-align: middle;
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 24px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-/* no underline or border around the image links */
-nav a {
-    text-decoration: none;
+#problem { border-top: 6px solid var(--brand); }
+
+h1, h2 {
+  color: var(--brand);
+  margin-top: 0;
 }
 
-h1 {
-    color: #2b2b2b;
-    text-align: center;
-    font-size: 40px;
+a { color: var(--brand); }
+
+.tool-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
 }
 
-p {
-    max-width: 600px;
-    margin: 20px auto;
-    font-size: 28px;
-    line-height: 1.8;
+.tool-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid #eeeeee;
+}
+
+.tool-list li:last-child { border-bottom: none; }
+
+.tool-list a {
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.why {
+  display: block;
+  color: var(--muted);
+}
+
+/* placeholder text, delete once you've written your words */
+.todo {
+  background: #fff3b0;
+  font-style: italic;
 }
 
 footer {
-    text-align: center;
-    font-size: 14px;
-    color: #777777;
-    margin-top: 40px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  margin-top: 40px;
 }
