@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<!--
+  Author: Conner White
+  GU username: cwhite10
+  Course: BMIS 235 - HTML-4 Final (Path 2 · Full build)
+  Tool: PDF Audio Reader. Opens a PDF and reads it aloud, sentence by sentence.
+  Everything runs in your browser; the PDF is never uploaded anywhere.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="Conner White">
+  <title>PDF Audio Reader</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .drop {
+      display: block;
+      border: 2px dashed #c9b8b5;
+      border-radius: 12px;
+      padding: 28px 16px;
+      text-align: center;
+      background: #fffaf9;
+      cursor: pointer;
+    }
+    .drop.over { border-color: var(--brand); background: #fdeeee; }
+    .drop input { display: none; }
+    .drop strong { color: var(--brand); }
+
+    .player {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: none;
+    }
+    .player.on { display: block; }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    button {
+      font: inherit;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      background: #eeeaea;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover { background: #e2dcdc; }
+    button.primary { background: var(--brand); color: #fff; min-width: 96px; }
+    button.primary:hover { background: #75100a; }
+    label { font-size: 14px; color: var(--muted); }
+    select, input[type="number"] {
+      font: inherit;
+      padding: 6px 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      max-width: 100%;
+    }
+    input[type="range"] { width: 140px; vertical-align: middle; }
+    .status { font-size: 14px; color: var(--muted); }
+    .bar { height: 6px; background: #eee; border-radius: 3px; overflow: hidden; }
+    .bar div { height: 100%; width: 0; background: var(--brand); transition: width .2s; }
+
+    #text { display: none; }
+    #text.on { display: block; }
+    .page-label {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--muted);
+      border-top: 1px solid #eee;
+      padding-top: 12px;
+      margin: 20px 0 8px;
+    }
+    .page-label:first-child { border-top: none; margin-top: 0; padding-top: 0; }
+    /* reading settings: set from the controls, saved per browser */
+    #text {
+      --size: 20px;
+      --line: 1.8;
+      --letter: 0em;
+      --word: 0em;
+      --tint: #ffffff;
+      --font: system-ui, sans-serif;
+      background: var(--tint);
+    }
+    .page-text {
+      font-family: var(--font);
+      font-size: var(--size);
+      line-height: var(--line);
+      letter-spacing: var(--letter);
+      word-spacing: var(--word);
+      max-width: 65ch;
+    }
+    #text.focus .s:not(.now) { opacity: .25; }
+    #text.focus .s.now { background: transparent; text-decoration: underline 3px #e0a800; text-underline-offset: 6px; }
+    details.settings summary { cursor: pointer; color: var(--brand); font-weight: bold; }
+    details.settings .row { margin-top: 10px; }
+    .s { cursor: pointer; border-radius: 4px; padding: 1px 0; }
+    .s:hover { background: #f4eceb; }
+    .s.now { background: #ffe58a; }
+    .s.done { color: #8a8a8a; }
+    .tip { font-size: 14px; color: var(--muted); }
+    .warn { background: #fff3b0; padding: 10px 12px; border-radius: 8px; }
+  </style>
+</head>
+<body>
+
+<main>
+
+  <p><a href="index.html">&larr; Home</a></p>
+
+  <section class="card">
+    <h1>PDF Audio Reader</h1>
+    <p>Open a reading and listen to it. The sentence being read is highlighted so you can follow along. Click any sentence to jump there.</p>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="application/pdf,.pdf">
+      <strong>Choose a PDF</strong> or drag one here
+      <div class="tip">Your file stays on your computer. Nothing is uploaded.</div>
+    </label>
+    <p class="status" id="loadStatus"></p>
+  </section>
+
+  <section class="card player" id="player">
+    <div class="row">
+      <button id="back" title="Previous sentence (←)">&#9664;&#9664;</button>
+      <button id="play" class="primary" title="Play / pause (space)">&#9654; Play</button>
+      <button id="fwd" title="Next sentence (→)">&#9654;&#9654;</button>
+      <button id="restart" title="Back to the start">Restart</button>
+    </div>
+    <div class="row">
+      <label for="rate">Speed <span id="rateVal">1.0×</span></label>
+      <input type="range" id="rate" min="0.5" max="2.5" step="0.1" value="1">
+      <label for="page">Page</label>
+      <input type="number" id="page" min="1" value="1" style="width:70px">
+      <button id="goPage">Go</button>
+    </div>
+    <div class="row">
+      <label for="voice">Voice</label>
+      <select id="voice"></select>
+    </div>
+    <details class="settings" id="settings">
+      <summary>Reading settings</summary>
+      <div class="row">
+        <label for="size">Text size <span id="sizeVal"></span></label>
+        <input type="range" id="size" min="16" max="36" step="2" value="20">
+        <label for="spacing">Spacing</label>
+        <select id="spacing">
+          <option value="normal">Normal</option>
+          <option value="wide" selected>Wide</option>
+          <option value="extra">Extra wide</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="font">Font</label>
+        <select id="font">
+          <option value="system-ui, sans-serif">Clean (default)</option>
+          <option value="Verdana, Tahoma, sans-serif">Verdana</option>
+          <option value="'Comic Sans MS', 'Comic Sans', 'Comic Neue', sans-serif">Comic Sans</option>
+          <option value="Georgia, serif">Georgia (serif)</option>
+        </select>
+        <label for="tint">Background</label>
+        <select id="tint">
+          <option value="#ffffff">White</option>
+          <option value="#fdf6e3" selected>Cream</option>
+          <option value="#fff8c6">Pale yellow</option>
+          <option value="#e8f1fb">Pale blue</option>
+          <option value="#eaf6ea">Pale green</option>
+        </select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="focus"> Focus mode: fade everything except the sentence being read</label>
+      </div>
+    </details>
+    <div class="row" style="margin-top:10px">
+      <div class="bar" style="flex:1"><div id="progress"></div></div>
+      <span class="status" id="where"></span>
+    </div>
+  </section>
+
+  <section class="card" id="text"></section>
+
+</main>
+
+<footer>Built by Conner White &middot; BMIS 235</footer>
+
+<script src="lib/pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "lib/pdf.worker.min.js";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var synth = window.speechSynthesis;
+  var sentences = [];   // { text, page, el }
+  var current = 0;
+  var playing = false;
+  var token = 0;        // ignore "ended" events from utterances we cancelled
+  var voices = [];
+  var pageCount = 0;
+
+  // ---------- loading the PDF ----------
+
+  $("file").addEventListener("change", function () {
+    if (this.files[0]) openPdf(this.files[0]);
+  });
+  var drop = $("drop");
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function (e) {
+    var f = e.dataTransfer.files[0];
+    if (f) openPdf(f);
+  });
+
+  async function openPdf(file) {
+    stop();
+    $("loadStatus").textContent = "Opening " + file.name + "...";
+    try {
+      var data = new Uint8Array(await file.arrayBuffer());
+      var pdf = await pdfjsLib.getDocument({ data: data }).promise;
+      pageCount = pdf.numPages;
+      var pages = [];
+      for (var p = 1; p <= pdf.numPages; p++) {
+        $("loadStatus").textContent = "Reading page " + p + " of " + pdf.numPages + "...";
+        var page = await pdf.getPage(p);
+        var content = await page.getTextContent();
+        pages.push(pageText(content.items));
+      }
+      build(pages, file.name);
+    } catch (err) {
+      $("loadStatus").textContent = "Couldn't open that file. Make sure it's a PDF. (" + err.message + ")";
+    }
+  }
+
+  // Turn PDF.js text pieces into one clean string for a page.
+  function pageText(items) {
+    var out = "";
+    items.forEach(function (it) {
+      out += it.str;
+      if (it.hasEOL) out += "\n";
+    });
+    return out
+      .replace(/(\w)-\n(\w)/g, "$1$2")   // re-join words split by a hyphen at a line end
+      .replace(/\s*\n\s*/g, " ")         // line breaks become spaces
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  // Split text into sentences, then break very long ones at commas/semicolons
+  // (some browsers stop speaking if one chunk is too long).
+  function splitSentences(text) {
+    var parts = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) || [];
+    var out = [];
+    parts.forEach(function (s) {
+      s = s.trim();
+      if (!s) return;
+      while (s.length > 240) {
+        var cut = Math.max(s.lastIndexOf(", ", 240), s.lastIndexOf("; ", 240));
+        if (cut < 60) cut = s.lastIndexOf(" ", 240);
+        if (cut < 1) cut = 240;
+        out.push(s.slice(0, cut + 1).trim());
+        s = s.slice(cut + 1).trim();
+      }
+      if (s) out.push(s);
+    });
+    return out;
+  }
+
+  function build(pages, name) {
+    var box = $("text");
+    box.innerHTML = "";
+    sentences = [];
+    pages.forEach(function (txt, i) {
+      var label = document.createElement("div");
+      label.className = "page-label";
+      label.id = "page-" + (i + 1);
+      label.textContent = "Page " + (i + 1);
+      box.appendChild(label);
+      var para = document.createElement("div");
+      para.className = "page-text";
+      var list = splitSentences(txt);
+      if (!list.length) {
+        para.innerHTML = '<span class="tip">(No text found on this page.)</span>';
+      }
+      list.forEach(function (s) {
+        var span = document.createElement("span");
+        span.className = "s";
+        span.textContent = s + " ";
+        var idx = sentences.length;
+        span.addEventListener("click", function () { jump(idx, true); });
+        para.appendChild(span);
+        sentences.push({ text: s, page: i + 1, el: span });
+      });
+      box.appendChild(para);
+    });
+
+    $("page").max = pageCount;
+    if (!sentences.length) {
+      $("loadStatus").innerHTML = '<span class="warn">No readable text in this PDF. It may be a scanned image. Try a version with selectable text.</span>';
+      box.classList.remove("on");
+      $("player").classList.remove("on");
+      return;
+    }
+    $("loadStatus").textContent = name + " · " + pageCount + " page" + (pageCount === 1 ? "" : "s") + " · " + sentences.length + " sentences";
+    box.classList.add("on");
+    $("player").classList.add("on");
+    current = 0;
+    mark();
+  }
+
+  // ---------- speaking ----------
+
+  function speak() {
+    if (!synth) return;
+    synth.cancel();
+    if (current >= sentences.length) { finish(); return; }
+    var my = ++token;
+    var u = new SpeechSynthesisUtterance(sentences[current].text);
+    u.rate = parseFloat($("rate").value);
+    var v = voices[$("voice").value];
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.onend = function () {
+      if (my !== token || !playing) return;
+      current++;
+      mark();
+      speak();
+    };
+    u.onerror = function (e) {
+      if (my !== token || e.error === "interrupted" || e.error === "canceled") return;
+      pause();
+      $("where").textContent = "Couldn't play audio (" + e.error + "). Try another voice or browser.";
+    };
+    mark();
+    synth.speak(u);
+  }
+
+  function play() {
+    if (!synth) { alert("Your browser can't read text aloud. Try Chrome, Edge or Safari."); return; }
+    if (current >= sentences.length) current = 0;
+    playing = true;
+    $("play").innerHTML = "&#10074;&#10074; Pause";
+    speak();
+  }
+
+  function pause() {
+    playing = false;
+    token++;
+    if (synth) synth.cancel();
+    $("play").innerHTML = "&#9654; Play";
+  }
+
+  function stop() { pause(); current = 0; }
+
+  function finish() {
+    pause();
+    $("where").textContent = "Finished";
+  }
+
+  function jump(i, startPlaying) {
+    current = Math.max(0, Math.min(sentences.length - 1, i));
+    mark();
+    if (playing || startPlaying) play();
+  }
+
+  // ---------- highlighting ----------
+
+  function mark() {
+    sentences.forEach(function (s, i) {
+      s.el.classList.toggle("now", i === current);
+      s.el.classList.toggle("done", i < current);
+    });
+    var s = sentences[current];
+    if (!s) return;
+    $("progress").style.width = (100 * current / sentences.length) + "%";
+    $("where").textContent = "Page " + s.page + " of " + pageCount + " · sentence " + (current + 1) + " of " + sentences.length;
+    $("page").value = s.page;
+    var r = s.el.getBoundingClientRect();
+    var top = $("player").getBoundingClientRect().bottom;
+    if (r.top < top + 10 || r.bottom > window.innerHeight - 40) {
+      window.scrollBy({ top: r.top - top - 80, behavior: "smooth" });
+    }
+  }
+
+  // ---------- controls ----------
+
+  $("play").addEventListener("click", function () { playing ? pause() : play(); });
+  $("back").addEventListener("click", function () { jump(current - 1); });
+  $("fwd").addEventListener("click", function () { jump(current + 1); });
+  $("restart").addEventListener("click", function () { jump(0); });
+  $("goPage").addEventListener("click", function () {
+    var p = parseInt($("page").value, 10);
+    for (var i = 0; i < sentences.length; i++) {
+      if (sentences[i].page >= p) { jump(i); return; }
+    }
+  });
+  $("rate").addEventListener("input", function () {
+    $("rateVal").textContent = parseFloat(this.value).toFixed(1) + "×";
+    try { localStorage.setItem("reader-rate", this.value); } catch (e) {}
+  });
+  // new speed takes effect right away by restarting the current sentence
+  $("rate").addEventListener("change", function () { if (playing) speak(); });
+  $("voice").addEventListener("change", function () {
+    try { localStorage.setItem("reader-voice", voices[this.value] ? voices[this.value].name : ""); } catch (e) {}
+    if (playing) speak();
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (!sentences.length || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); playing ? pause() : play(); }
+    if (e.code === "ArrowRight") { e.preventDefault(); jump(current + 1); }
+    if (e.code === "ArrowLeft") { e.preventDefault(); jump(current - 1); }
+  });
+
+  // ---------- voices ----------
+
+  function loadVoices() {
+    if (!synth) return;
+    var all = synth.getVoices();
+    var english = all.filter(function (v) { return /^en/i.test(v.lang); });
+    voices = english.length ? english : all;
+    var saved = "";
+    try { saved = localStorage.getItem("reader-voice") || ""; } catch (e) {}
+    var sel = $("voice");
+    sel.innerHTML = "";
+    voices.forEach(function (v, i) {
+      var o = document.createElement("option");
+      o.value = i;
+      o.textContent = v.name + " (" + v.lang + ")";
+      if (v.name === saved || (!saved && v.default)) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (!voices.length) sel.innerHTML = "<option>Default voice</option>";
+  }
+  loadVoices();
+  if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices;
+
+  try {
+    var r = localStorage.getItem("reader-rate");
+    if (r) { $("rate").value = r; $("rateVal").textContent = parseFloat(r).toFixed(1) + "×"; }
+  } catch (e) {}
+
+  // ---------- reading settings ----------
+
+  var SPACING = {
+    normal: { line: 1.6, letter: "0em", word: "0em" },
+    wide:   { line: 1.9, letter: "0.03em", word: "0.12em" },
+    extra:  { line: 2.3, letter: "0.06em", word: "0.25em" }
+  };
+  var SETTINGS = ["size", "spacing", "font", "tint", "focus"];
+
+  function applySettings() {
+    var t = $("text").style;
+    var sp = SPACING[$("spacing").value];
+    t.setProperty("--size", $("size").value + "px");
+    t.setProperty("--line", sp.line);
+    t.setProperty("--letter", sp.letter);
+    t.setProperty("--word", sp.word);
+    t.setProperty("--font", $("font").value);
+    t.setProperty("--tint", $("tint").value);
+    $("text").classList.toggle("focus", $("focus").checked);
+    $("sizeVal").textContent = $("size").value + "px";
+  }
+
+  SETTINGS.forEach(function (id) {
+    var el = $(id);
+    try {
+      var v = localStorage.getItem("reader-" + id);
+      if (v !== null) { if (el.type === "checkbox") el.checked = v === "1"; else el.value = v; }
+    } catch (e) {}
+    el.addEventListener("input", function () {
+      try { localStorage.setItem("reader-" + id, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value); } catch (e) {}
+      applySettings();
+    });
+  });
+  applySettings();
+
+  window.addEventListener("beforeunload", function () { if (synth) synth.cancel(); });
+</script>
+
+</body>
+</html>
