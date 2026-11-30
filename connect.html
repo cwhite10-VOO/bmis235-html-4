@@ -4,8 +4,8 @@
   GU username: cwhite10
   Course: BMIS 235 - HTML-4 Final (Path 2 · Full build)
   Tool: Real-World Connector. Paste a passage from a reading and get a
-  plain-language big idea plus business and sports connections, made by
-  AI through /api/connect (Cloudflare Workers AI).
+  plain-language big idea plus everyday business examples from a college
+  student's life, made by AI through /api/connect (Cloudflare Workers AI).
 -->
 <html lang="en">
 <head>
@@ -59,7 +59,7 @@
     .listen.on { background: #ffe58a; }
     .big { font-size: 1.2em; font-weight: bold; margin: 10px 0 0; }
     .ex { border-left: 4px solid var(--brand); padding-left: 12px; margin: 14px 0; }
-    .ex.sport { border-left-color: #1f6fb2; }
+    .ex .link { display: block; margin-top: 6px; font-size: .9em; color: var(--muted); }
     .ex strong { display: block; }
     .badge {
       display: inline-block;
@@ -75,8 +75,6 @@
       vertical-align: middle;
     }
     .check-note { font-size: 14px; color: var(--muted); font-family: system-ui, sans-serif; letter-spacing: 0; word-spacing: 0; }
-    dl dt { font-weight: bold; margin-top: 8px; }
-    dl dd { margin: 0 0 0 0; }
     details.q { margin: 12px 0; }
     details.q summary { cursor: pointer; }
     details.q p { margin: 6px 0 0; padding-left: 18px; }
@@ -95,7 +93,7 @@
 
   <section class="card">
     <h1>Real-World Connector</h1>
-    <p>Paste a passage from your reading. You'll get the big idea in plain words, then examples of the same idea in <strong>business today</strong> and in <strong>sports</strong>.</p>
+    <p>Paste a passage from your reading. You'll get the big idea in plain words, then the same idea in <strong>everyday business situations from your own life</strong>: loans, paychecks, rent, side hustles and more.</p>
 
     <label class="field" for="passage">Passage from the reading
       <span class="hint">(a few paragraphs to a few pages)</span></label>
@@ -247,33 +245,16 @@
     c1.appendChild(el("p", "check-note", "AI-made. Check these points against your book before you study them."));
     out.appendChild(c1);
 
-    var terms = list(d.key_terms);
-    if (terms.length) {
-      var c2 = card("Key terms");
-      var dl = el("dl");
-      terms.forEach(function (t) { dl.appendChild(el("dt", null, t.term)); dl.appendChild(el("dd", null, t.meaning)); });
-      c2.appendChild(dl);
-      out.appendChild(c2);
-    }
-
-    var c3 = card("In business today", "Business");
-    list(d.business).forEach(function (x) {
+    // "examples" is the current format; "business" is from results saved before the change
+    var c3 = card("In your world", "Business");
+    list(d.examples || d.business).forEach(function (x) {
       var b = el("div", "ex");
       b.appendChild(el("strong", null, x.title));
       b.appendChild(document.createTextNode(x.example));
+      if (x.link) b.appendChild(el("span", "link", "How it matches the reading: " + x.link));
       c3.appendChild(b);
     });
-    c3.appendChild(el("p", "check-note", "Look up any company fact or number before you use it on an exam."));
     out.appendChild(c3);
-
-    var c4 = card("In sports", "Sports");
-    list(d.sports).forEach(function (x) {
-      var b = el("div", "ex sport");
-      b.appendChild(el("strong", null, x.title));
-      b.appendChild(document.createTextNode(x.example));
-      c4.appendChild(b);
-    });
-    out.appendChild(c4);
 
     if (d.lecture_bridge) {
       var c5 = card("Connect it to lecture and the exam");
@@ -305,7 +286,7 @@
     if (wasMe) return;
     var parts = [];
     container.querySelectorAll("h2, p, li, dt, dd, .ex, summary").forEach(function (n) {
-      if (n.closest(".ex") && !n.classList.contains("ex")) return;
+      if (n.closest(".ex") && !n.classList.contains("ex")) return;   // .ex is read whole, including its "link" line
       if (n.classList.contains("check-note")) return;
       var t = n.cloneNode(true);
       t.querySelectorAll(".badge").forEach(function (b) { b.remove(); });
