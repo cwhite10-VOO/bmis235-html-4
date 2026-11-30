@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<!--
+  Author: Conner White
+  GU username: cwhite10
+  Course: BMIS 235 - HTML-4 Final (Path 2 · Full build)
+  Tool: Real-World Connector. Paste a passage from a reading and get a
+  plain-language big idea plus business and sports connections, made by
+  AI through /api/connect (Cloudflare Workers AI).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="Conner White">
+  <title>Real-World Connector</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    textarea, input[type="text"] {
+      width: 100%;
+      font: inherit;
+      padding: 10px 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+    }
+    textarea { min-height: 180px; }
+    label.field { display: block; font-weight: bold; margin: 14px 0 6px; }
+    .hint { font-size: 14px; color: var(--muted); font-weight: normal; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
+    button {
+      font: inherit;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      background: #eeeaea;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    button:hover { background: #e2dcdc; }
+    button.primary { background: var(--brand); color: #fff; }
+    button.primary:hover { background: #75100a; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .count { font-size: 14px; color: var(--muted); }
+    .status { margin-top: 12px; }
+    .warn { background: #fff3b0; padding: 10px 12px; border-radius: 8px; display: block; }
+
+    /* results use the reading settings saved in the Audio Reader */
+    #results {
+      --size: 19px; --line: 1.8; --letter: 0em; --word: 0em; --font: system-ui, sans-serif;
+      font-family: var(--font);
+      font-size: var(--size);
+      line-height: var(--line);
+      letter-spacing: var(--letter);
+      word-spacing: var(--word);
+    }
+    #results .card { background: var(--tint, #fff); }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .card-head h2 { margin: 0; font-size: 1.15em; }
+    .listen { font-size: 14px; padding: 6px 12px; white-space: nowrap; }
+    .listen.on { background: #ffe58a; }
+    .big { font-size: 1.2em; font-weight: bold; margin: 10px 0 0; }
+    .ex { border-left: 4px solid var(--brand); padding-left: 12px; margin: 14px 0; }
+    .ex.sport { border-left-color: #1f6fb2; }
+    .ex strong { display: block; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-family: system-ui, sans-serif;
+      letter-spacing: 0;
+      text-transform: uppercase;
+      background: #fdeeee;
+      color: var(--brand);
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .check-note { font-size: 14px; color: var(--muted); font-family: system-ui, sans-serif; letter-spacing: 0; word-spacing: 0; }
+    dl dt { font-weight: bold; margin-top: 8px; }
+    dl dd { margin: 0 0 0 0; }
+    details.q { margin: 12px 0; }
+    details.q summary { cursor: pointer; }
+    details.q p { margin: 6px 0 0; padding-left: 18px; }
+    .saved-list { list-style: none; padding: 0; margin: 0; }
+    .saved-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .saved-list li:last-child { border-bottom: none; }
+    .saved-list a { cursor: pointer; }
+    .saved-list .when { font-size: 13px; color: var(--muted); white-space: nowrap; }
+  </style>
+</head>
+<body>
+
+<main>
+
+  <p><a href="index.html">&larr; Home</a> &middot; <a href="pdf-reader.html">Audio Reader</a></p>
+
+  <section class="card">
+    <h1>Real-World Connector</h1>
+    <p>Paste a passage from your reading. You'll get the big idea in plain words, then examples of the same idea in <strong>business today</strong> and in <strong>sports</strong>.</p>
+
+    <label class="field" for="passage">Passage from the reading
+      <span class="hint">(a few paragraphs to a few pages)</span></label>
+    <textarea id="passage" placeholder="Paste a section of your reading here, or send one from the Audio Reader."></textarea>
+    <div class="count" id="count">0 / 8000 characters</div>
+
+    <label class="field" for="topic">What was the lecture about? <span class="hint">(optional, makes the exam connection better)</span></label>
+    <input type="text" id="topic" placeholder="e.g. how credit and debt grow an economy">
+
+    <div class="row">
+      <button class="primary" id="go">Make it real</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
+  <div id="results"></div>
+
+  <section class="card" id="savedCard" hidden>
+    <h2>Saved on this computer</h2>
+    <ul class="saved-list" id="saved"></ul>
+  </section>
+
+</main>
+
+<footer>Built by Conner White &middot; BMIS 235</footer>
+
+<script>
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX = 8000;
+  var synth = window.speechSynthesis;
+
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+
+  // ---------- reading settings shared with the Audio Reader ----------
+  (function applyReaderSettings() {
+    var SPACING = {
+      normal: { line: 1.6, letter: "0em", word: "0em" },
+      wide:   { line: 1.9, letter: "0.03em", word: "0.12em" },
+      extra:  { line: 2.3, letter: "0.06em", word: "0.25em" }
+    };
+    var r = $("results").style;
+    var size = store("reader-size"), font = store("reader-font"), tint = store("reader-tint");
+    var sp = SPACING[store("reader-spacing") || "wide"] || SPACING.wide;
+    if (size) r.setProperty("--size", Math.min(+size, 30) + "px");
+    if (font) r.setProperty("--font", font);
+    if (tint) r.setProperty("--tint", tint);
+    r.setProperty("--line", sp.line);
+    r.setProperty("--letter", sp.letter);
+    r.setProperty("--word", sp.word);
+  })();
+
+  // ---------- input ----------
+  function updateCount() {
+    var n = $("passage").value.length;
+    $("count").textContent = n + " / " + MAX + " characters" + (n > MAX ? " (too long, trim it down)" : "");
+    $("count").style.color = n > MAX ? "#b00020" : "";
+  }
+  $("passage").addEventListener("input", updateCount);
+
+  // text handed over from the Audio Reader
+  var handoff = store("connect-handoff");
+  if (handoff) {
+    $("passage").value = handoff;
+    try { localStorage.removeItem("connect-handoff"); } catch (e) {}
+  }
+  $("topic").value = store("connect-topic") || "";
+  updateCount();
+
+  $("clear").addEventListener("click", function () {
+    $("passage").value = "";
+    $("results").innerHTML = "";
+    $("status").textContent = "";
+    updateCount();
+  });
+
+  $("go").addEventListener("click", async function () {
+    var text = $("passage").value.trim();
+    var topic = $("topic").value.trim();
+    store("connect-topic", topic);
+    if (text.length < 80) { say("Paste a longer passage, at least a few sentences."); return; }
+    if (text.length > MAX) { say("That's too long. Paste up to " + MAX + " characters at a time."); return; }
+
+    $("go").disabled = true;
+    $("status").textContent = "Thinking... this takes about 10-20 seconds.";
+    $("results").innerHTML = "";
+    try {
+      var res = await fetch("/api/connect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: text, topic: topic })
+      });
+      var data;
+      try { data = await res.json(); } catch (e) { data = { error: "The AI helper isn't running here. It only works on the live Cloudflare site." }; }
+      if (!res.ok || data.error) { say(data.error || ("Something went wrong (" + res.status + ").")); return; }
+      $("status").textContent = "";
+      render(data);
+      save(data, text, topic);
+    } catch (e) {
+      say("Couldn't reach the AI helper. Check your internet connection, or try on the live Cloudflare site.");
+    } finally {
+      $("go").disabled = false;
+    }
+  });
+
+  function say(msg) {
+    $("status").innerHTML = "";
+    var s = document.createElement("span");
+    s.className = "warn";
+    s.textContent = msg;
+    $("status").appendChild(s);
+  }
+
+  // ---------- results ----------
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function list(x) { return Array.isArray(x) ? x : []; }
+
+  function card(title, badge) {
+    var c = el("section", "card");
+    var head = el("div", "card-head");
+    var h = el("h2", null, title);
+    if (badge) h.appendChild(el("span", "badge", badge));
+    var btn = el("button", "listen", "▶ Listen");
+    btn.addEventListener("click", function () { listen(c, btn); });
+    head.appendChild(h);
+    head.appendChild(btn);
+    c.appendChild(head);
+    return c;
+  }
+
+  function render(d) {
+    var out = $("results");
+    out.innerHTML = "";
+
+    var c1 = card("The big idea");
+    c1.appendChild(el("p", "big", d.big_idea || ""));
+    var pts = list(d.from_reading);
+    if (pts.length) {
+      c1.appendChild(el("p", null, "What the reading says:"));
+      var ul = el("ul");
+      pts.forEach(function (p) { ul.appendChild(el("li", null, p)); });
+      c1.appendChild(ul);
+    }
+    c1.appendChild(el("p", "check-note", "AI-made. Check these points against your book before you study them."));
+    out.appendChild(c1);
+
+    var terms = list(d.key_terms);
+    if (terms.length) {
+      var c2 = card("Key terms");
+      var dl = el("dl");
+      terms.forEach(function (t) { dl.appendChild(el("dt", null, t.term)); dl.appendChild(el("dd", null, t.meaning)); });
+      c2.appendChild(dl);
+      out.appendChild(c2);
+    }
+
+    var c3 = card("In business today", "Business");
+    list(d.business).forEach(function (x) {
+      var b = el("div", "ex");
+      b.appendChild(el("strong", null, x.title));
+      b.appendChild(document.createTextNode(x.example));
+      c3.appendChild(b);
+    });
+    c3.appendChild(el("p", "check-note", "Look up any company fact or number before you use it on an exam."));
+    out.appendChild(c3);
+
+    var c4 = card("In sports", "Sports");
+    list(d.sports).forEach(function (x) {
+      var b = el("div", "ex sport");
+      b.appendChild(el("strong", null, x.title));
+      b.appendChild(document.createTextNode(x.example));
+      c4.appendChild(b);
+    });
+    out.appendChild(c4);
+
+    if (d.lecture_bridge) {
+      var c5 = card("Connect it to lecture and the exam");
+      c5.appendChild(el("p", null, d.lecture_bridge));
+      out.appendChild(c5);
+    }
+
+    var qs = list(d.check_questions);
+    if (qs.length) {
+      var c6 = card("Check yourself");
+      qs.forEach(function (q) {
+        var det = el("details", "q");
+        det.appendChild(el("summary", null, q.question));
+        det.appendChild(el("p", null, q.answer));
+        c6.appendChild(det);
+      });
+      out.appendChild(c6);
+    }
+    out.firstChild.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // ---------- listen ----------
+  var speakingBtn = null;
+  function listen(container, btn) {
+    if (!synth) { alert("Your browser can't read aloud. Try Chrome, Edge or Safari."); return; }
+    var wasMe = speakingBtn === btn;
+    synth.cancel();
+    if (speakingBtn) { speakingBtn.classList.remove("on"); speakingBtn.textContent = "▶ Listen"; speakingBtn = null; }
+    if (wasMe) return;
+    var parts = [];
+    container.querySelectorAll("h2, p, li, dt, dd, .ex, summary").forEach(function (n) {
+      if (n.closest(".ex") && !n.classList.contains("ex")) return;
+      if (n.classList.contains("check-note")) return;
+      var t = n.cloneNode(true);
+      t.querySelectorAll(".badge").forEach(function (b) { b.remove(); });
+      parts.push(t.textContent.trim());
+    });
+    var name = store("reader-voice");
+    var voice = synth.getVoices().filter(function (v) { return v.name === name; })[0];
+    var rate = parseFloat(store("reader-rate") || "1");
+    speakingBtn = btn;
+    btn.classList.add("on");
+    btn.textContent = "■ Stop";
+    parts.forEach(function (p, i) {
+      var u = new SpeechSynthesisUtterance(p);
+      u.rate = rate;
+      if (voice) u.voice = voice;
+      if (i === parts.length - 1) u.onend = function () {
+        if (speakingBtn === btn) { btn.classList.remove("on"); btn.textContent = "▶ Listen"; speakingBtn = null; }
+      };
+      synth.speak(u);
+    });
+  }
+
+  // ---------- saved results (this browser only) ----------
+  function getSaved() { try { return JSON.parse(store("connect-saved") || "[]"); } catch (e) { return []; } }
+  function save(data, text, topic) {
+    var all = getSaved();
+    all.unshift({ when: new Date().toISOString(), data: data, text: text, topic: topic });
+    store("connect-saved", JSON.stringify(all.slice(0, 25)));
+    showSaved();
+  }
+  function showSaved() {
+    var all = getSaved();
+    $("savedCard").hidden = !all.length;
+    var ul = $("saved");
+    ul.innerHTML = "";
+    all.forEach(function (item, i) {
+      var li = el("li");
+      var a = el("a", null, item.data.big_idea || "Saved result");
+      a.tabIndex = 0;
+      a.addEventListener("click", function () {
+        $("passage").value = item.text;
+        $("topic").value = item.topic || "";
+        updateCount();
+        render(item.data);
+      });
+      var right = el("span");
+      right.appendChild(el("span", "when", new Date(item.when).toLocaleDateString()));
+      var del = el("button", "listen", "Delete");
+      del.addEventListener("click", function () {
+        var now = getSaved(); now.splice(i, 1);
+        store("connect-saved", JSON.stringify(now));
+        showSaved();
+      });
+      right.appendChild(del);
+      li.appendChild(a);
+      li.appendChild(right);
+      ul.appendChild(li);
+    });
+  }
+  showSaved();
+</script>
+
+</body>
+</html>

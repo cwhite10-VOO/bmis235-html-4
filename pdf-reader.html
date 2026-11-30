@@ -168,6 +168,7 @@
       <button id="play" class="primary" title="Play / pause (space)">&#9654; Play</button>
       <button id="fwd" title="Next sentence (→)">&#9654;&#9654;</button>
       <button id="restart" title="Back to the start">Restart</button>
+      <button id="toConnect" title="Turn this page or section into business and sports examples">Make it real &rarr;</button>
     </div>
     <div class="row">
       <label for="rate">Speed <span id="rateVal">1.0×</span></label>
@@ -551,6 +552,15 @@
   $("back").addEventListener("click", function () { jump(current - 1); });
   $("fwd").addEventListener("click", function () { jump(current + 1); });
   $("restart").addEventListener("click", function () { jump(0); });
+  // Send the current page/section (plus the next one if it's short) to the Real-World Connector
+  $("toConnect").addEventListener("click", function () {
+    if (!sentences.length) return;
+    var p = sentences[current].page, text = "";
+    sentences.forEach(function (s) { if (s.page === p || (s.page === p + 1 && text.length < 1500)) text += s.text + " "; });
+    pause();
+    try { localStorage.setItem("connect-handoff", text.trim().slice(0, 8000)); } catch (e) {}
+    location.href = "connect.html";
+  });
   $("goPage").addEventListener("click", function () {
     var p = parseInt($("page").value, 10);
     for (var i = 0; i < sentences.length; i++) {
