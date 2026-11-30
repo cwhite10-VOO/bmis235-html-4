@@ -1,0 +1,15 @@
+// Cloudflare Workers setup (used by "npx wrangler deploy").
+// "name" must match the Worker's name in the Cloudflare dashboard.
+{
+  "name": "bmis235-html-4",
+  "main": "worker.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS"
+  },
+  // Workers AI for the Real-World Connector (no dashboard setup needed)
+  "ai": {
+    "binding": "AI"
+  }
+}
