@@ -115,6 +115,25 @@
 
   <p><a href="index.html">&larr; Home</a> &middot; <a href="pdf-reader.html">Audio Reader</a></p>
 
+  <section class="card">
+    <h1>Real-World Connector</h1>
+    <p>Paste a passage from your reading. You'll get the big idea in plain words, then the same idea in <strong>everyday business situations from your own life</strong>: loans, paychecks, rent, side hustles and more.</p>
+
+    <label class="field" for="passage">Passage from the reading
+      <span class="hint">(a few paragraphs to a few pages)</span></label>
+    <textarea id="passage" placeholder="Paste a section of your reading here, or send one from the Audio Reader."></textarea>
+    <div class="count" id="count">0 / 8000 characters</div>
+
+    <label class="field" for="topic">What was the lecture about? <span class="hint">(optional, makes the exam connection better)</span></label>
+    <input type="text" id="topic" placeholder="e.g. how credit and debt grow an economy">
+
+    <div class="row">
+      <button class="primary" id="go">Make it real</button>
+      <button id="clear">Clear</button>
+    </div>
+    <div class="status" id="status" role="status"></div>
+  </section>
+
   <section class="card settings-bar">
     <details id="settings">
       <summary>Reading settings</summary>
@@ -161,25 +180,6 @@
       <button id="pFwd" title="Next sentence">&#9654;&#9654;</button>
       <span class="where" id="pWhere"></span>
     </div>
-  </section>
-
-  <section class="card">
-    <h1>Real-World Connector</h1>
-    <p>Paste a passage from your reading. You'll get the big idea in plain words, then the same idea in <strong>everyday business situations from your own life</strong>: loans, paychecks, rent, side hustles and more.</p>
-
-    <label class="field" for="passage">Passage from the reading
-      <span class="hint">(a few paragraphs to a few pages)</span></label>
-    <textarea id="passage" placeholder="Paste a section of your reading here, or send one from the Audio Reader."></textarea>
-    <div class="count" id="count">0 / 8000 characters</div>
-
-    <label class="field" for="topic">What was the lecture about? <span class="hint">(optional, makes the exam connection better)</span></label>
-    <input type="text" id="topic" placeholder="e.g. how credit and debt grow an economy">
-
-    <div class="row">
-      <button class="primary" id="go">Make it real</button>
-      <button id="clear">Clear</button>
-    </div>
-    <div class="status" id="status" role="status"></div>
   </section>
 
   <div id="results"></div>
