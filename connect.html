@@ -47,14 +47,8 @@
     main {
       --size: 20px; --line: 1.9; --letter: 0.03em; --word: 0.12em; --font: system-ui, sans-serif; --tint: #fdf6e3;
     }
-    #passage {
-      font-family: var(--font);
-      font-size: var(--size);
-      line-height: var(--line);
-      letter-spacing: var(--letter);
-      word-spacing: var(--word);
-      background: var(--tint);
-    }
+    /* the passage box stays plain: normal text, black on white, not affected by reading settings */
+    #passage { background: #fff; color: #000; }
     .s { cursor: pointer; border-radius: 4px; }
     .s:hover { background: rgba(0, 0, 0, .05); }
     .s.now { background: #ffe58a; }
