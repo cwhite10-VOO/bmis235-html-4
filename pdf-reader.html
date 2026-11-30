@@ -129,6 +129,12 @@
     .s.now { background: #ffe58a; }
     .s.done { color: #8a8a8a; }
     .tip { font-size: 14px; color: var(--muted); }
+    .saved-list { list-style: none; padding: 0; margin: 0; }
+    .saved-list li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .saved-list li:last-child { border-bottom: none; }
+    .saved-list a { cursor: pointer; font-weight: bold; overflow-wrap: anywhere; }
+    .saved-list .meta { display: block; font-size: 13px; color: var(--muted); font-weight: normal; }
+    .saved-list button { font-size: 14px; padding: 6px 12px; flex-shrink: 0; }
     .warn { background: #fff3b0; padding: 10px 12px; border-radius: 8px; }
   </style>
 </head>
@@ -160,6 +166,12 @@
       <button id="pasteGo" class="primary" type="button">Read this</button>
     </details>
     <p class="status" id="loadStatus"></p>
+  </section>
+
+  <section class="card" id="savedCard" hidden>
+    <h2>Saved on this computer</h2>
+    <ul class="saved-list" id="saved"></ul>
+    <p class="tip">Readings are saved in this browser with your spot in them, so you can pick up where you stopped.</p>
   </section>
 
   <section class="card player" id="player">
@@ -239,6 +251,8 @@
   var voices = [];
   var pageCount = 0;
   var unitName = "Page";
+  var sourceUrl = "";     // the link a reading came from, if any
+  var readingId = "";     // id of the reading in "Saved on this computer"
 
   // ---------- loading the PDF ----------
 
@@ -260,6 +274,7 @@
   async function openPdf(file) {
     stop();
     setUrlParam("");
+    sourceUrl = "";
     $("loadStatus").textContent = "Opening " + file.name + "...";
     try {
       await readPdfData(new Uint8Array(await file.arrayBuffer()), file.name);
@@ -292,6 +307,7 @@
     stop();
     if (!/^https?:\/\//i.test(u)) u = "https://" + u;
     $("url").value = u;
+    sourceUrl = u;
     $("loadStatus").textContent = "Opening link...";
     var res;
     try {
@@ -379,7 +395,9 @@
     if (!t.trim()) return;
     stop();
     setUrlParam("");
-    build(textSections(t), "Pasted text", "Part");
+    sourceUrl = "";
+    var words = t.trim().split(/\s+/).slice(0, 6).join(" ");
+    build(textSections(t), "Pasted: " + words + "...", "Part");
   });
 
   // Keep the link in the address bar so a reading can be bookmarked or shared.
@@ -470,6 +488,11 @@
     box.classList.add("on");
     $("player").classList.add("on");
     current = 0;
+    var resumeAt = saveReading(sections, name, unit);
+    if (resumeAt > 0 && resumeAt < sentences.length) {
+      current = resumeAt;
+      $("loadStatus").textContent += " · Picked up where you left off";
+    }
     mark();
   }
 
@@ -536,6 +559,7 @@
     });
     var s = sentences[current];
     if (!s) return;
+    savePosition();
     $("progress").style.width = (100 * current / sentences.length) + "%";
     $("where").textContent = unitName + " " + s.page + " of " + pageCount + " · sentence " + (current + 1) + " of " + sentences.length;
     $("page").value = s.page;
@@ -545,6 +569,127 @@
       window.scrollBy({ top: r.top - top - 80, behavior: "smooth" });
     }
   }
+
+  // ---------- saved on this computer ----------
+  // The list lives in "reader-saved"; each reading's text in "reader-text-<id>";
+  // your spot in it in "reader-pos-<id>". Nothing leaves this browser.
+
+  var MAX_SAVED = 15;
+
+  function getSaved() {
+    try { return JSON.parse(localStorage.getItem("reader-saved") || "[]"); } catch (e) { return []; }
+  }
+  function putSaved(list) {
+    try { localStorage.setItem("reader-saved", JSON.stringify(list)); } catch (e) {}
+  }
+  function removeSaved(id) {
+    putSaved(getSaved().filter(function (r) { return r.id !== id; }));
+    try {
+      localStorage.removeItem("reader-text-" + id);
+      localStorage.removeItem("reader-pos-" + id);
+    } catch (e) {}
+  }
+
+  // a short fingerprint so the same reading opened again maps to the same entry
+  function fingerprint(str) {
+    var h = 0;
+    for (var i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) | 0; }
+    return (h >>> 0).toString(36);
+  }
+
+  // Save (or refresh) the open reading; returns the sentence to resume from.
+  function saveReading(sections, name, unit) {
+    var all = sections.map(function (x) { return x.text; }).join(" ");
+    var id = fingerprint(name + "|" + sentences.length + "|" + all.slice(0, 400) + all.slice(-400));
+    readingId = id;
+    lastSavedPos = -1;
+    var list = getSaved().filter(function (r) { return r.id !== id; });
+    var entry = { id: id, name: name, unit: unit, url: sourceUrl, units: sections.length,
+                  count: sentences.length, when: new Date().toISOString() };
+    var stored = false;
+    while (!stored) {
+      try {
+        localStorage.setItem("reader-text-" + id, JSON.stringify(sections));
+        stored = true;
+      } catch (e) {
+        // out of space: drop the oldest saved reading and try again
+        if (!list.length) break;
+        var old = list.pop();
+        removeSaved(old.id);
+      }
+    }
+    if (stored) {
+      list.unshift(entry);
+      while (list.length > MAX_SAVED) removeSaved(list.pop().id);
+      putSaved(list);
+    }
+    showSaved();
+    var pos = 0;
+    try { pos = parseInt(localStorage.getItem("reader-pos-" + id) || "0", 10) || 0; } catch (e) {}
+    return pos;
+  }
+
+  var lastSavedPos = -1;
+  function savePosition() {
+    if (!readingId || current === lastSavedPos) return;
+    lastSavedPos = current;
+    try { localStorage.setItem("reader-pos-" + readingId, String(current)); } catch (e) {}
+    var item = document.querySelector('[data-id="' + readingId + '"] .meta');
+    if (item) item.textContent = describe(getSaved().filter(function (r) { return r.id === readingId; })[0]);
+  }
+
+  function describe(r) {
+    if (!r) return "";
+    var pos = 0;
+    try { pos = parseInt(localStorage.getItem("reader-pos-" + r.id) || "0", 10) || 0; } catch (e) {}
+    var pct = r.count ? Math.round(100 * pos / Math.max(1, r.count - 1)) : 0;
+    return r.units + " " + r.unit.toLowerCase() + (r.units === 1 ? "" : "s") + " · " +
+      (pos ? pct + "% read" : "not started") + " · " + new Date(r.when).toLocaleDateString();
+  }
+
+  function openSaved(r) {
+    var sections;
+    try { sections = JSON.parse(localStorage.getItem("reader-text-" + r.id) || "null"); } catch (e) { sections = null; }
+    if (!sections) { removeSaved(r.id); showSaved(); return; }
+    stop();
+    sourceUrl = r.url || "";
+    setUrlParam(sourceUrl);
+    if (sourceUrl) $("url").value = sourceUrl;
+    lastSavedPos = -1;
+    build(sections, r.name, r.unit);
+    $("player").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function showSaved() {
+    var list = getSaved();
+    $("savedCard").hidden = !list.length;
+    var ul = $("saved");
+    ul.innerHTML = "";
+    list.forEach(function (r) {
+      var li = document.createElement("li");
+      li.setAttribute("data-id", r.id);
+      var a = document.createElement("a");
+      a.tabIndex = 0;
+      a.textContent = r.name;
+      var meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = describe(r);
+      a.appendChild(meta);
+      a.addEventListener("click", function () { openSaved(r); });
+      a.addEventListener("keydown", function (e) { if (e.key === "Enter") openSaved(r); });
+      var del = document.createElement("button");
+      del.textContent = "Delete";
+      del.addEventListener("click", function () {
+        if (r.id === readingId) readingId = "";
+        removeSaved(r.id);
+        showSaved();
+      });
+      li.appendChild(a);
+      li.appendChild(del);
+      ul.appendChild(li);
+    });
+  }
+  showSaved();
 
   // ---------- controls ----------
 
