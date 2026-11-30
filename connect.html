@@ -44,15 +44,30 @@
     .warn { background: #fff3b0; padding: 10px 12px; border-radius: 8px; display: block; }
 
     /* results use the reading settings saved in the Audio Reader */
+    main {
+      --size: 20px; --line: 1.9; --letter: 0.03em; --word: 0.12em; --font: system-ui, sans-serif; --tint: #fdf6e3;
+    }
+    #passage {
+      font-family: var(--font);
+      font-size: var(--size);
+      line-height: var(--line);
+      letter-spacing: var(--letter);
+      word-spacing: var(--word);
+      background: var(--tint);
+    }
+    .settings-bar { position: sticky; top: 0; z-index: 5; padding: 14px 24px; }
+    .settings-bar summary { cursor: pointer; color: var(--brand); font-weight: bold; }
+    .settings-bar label { font-size: 14px; color: var(--muted); }
+    .settings-bar select { font: inherit; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; max-width: 100%; }
+    .settings-bar input[type="range"] { width: 140px; vertical-align: middle; }
     #results {
-      --size: 19px; --line: 1.8; --letter: 0em; --word: 0em; --font: system-ui, sans-serif;
       font-family: var(--font);
       font-size: var(--size);
       line-height: var(--line);
       letter-spacing: var(--letter);
       word-spacing: var(--word);
     }
-    #results .card { background: var(--tint, #fff); }
+    #results .card { background: var(--tint); }
     .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .card-head h2 { margin: 0; font-size: 1.15em; }
     .listen { font-size: 14px; padding: 6px 12px; white-space: nowrap; }
@@ -90,6 +105,45 @@
 <main>
 
   <p><a href="index.html">&larr; Home</a> &middot; <a href="pdf-reader.html">Audio Reader</a></p>
+
+  <section class="card settings-bar">
+    <details id="settings">
+      <summary>Reading settings</summary>
+      <div class="row">
+        <label for="size">Text size <span id="sizeVal"></span></label>
+        <input type="range" id="size" min="16" max="36" step="2" value="20">
+        <label for="spacing">Spacing</label>
+        <select id="spacing">
+          <option value="normal">Normal</option>
+          <option value="wide" selected>Wide</option>
+          <option value="extra">Extra wide</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="font">Font</label>
+        <select id="font">
+          <option value="system-ui, sans-serif">Clean (default)</option>
+          <option value="Verdana, Tahoma, sans-serif">Verdana</option>
+          <option value="'Comic Sans MS', 'Comic Sans', 'Comic Neue', sans-serif">Comic Sans</option>
+          <option value="Georgia, serif">Georgia (serif)</option>
+        </select>
+        <label for="tint">Background</label>
+        <select id="tint">
+          <option value="#ffffff">White</option>
+          <option value="#fdf6e3" selected>Cream</option>
+          <option value="#fff8c6">Pale yellow</option>
+          <option value="#e8f1fb">Pale blue</option>
+          <option value="#eaf6ea">Pale green</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="rate">Listen speed <span id="rateVal">1.0×</span></label>
+        <input type="range" id="rate" min="0.5" max="2.5" step="0.1" value="1">
+        <label for="voice">Voice</label>
+        <select id="voice"></select>
+      </div>
+    </details>
+  </section>
 
   <section class="card">
     <h1>Real-World Connector</h1>
@@ -129,22 +183,53 @@
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
   // ---------- reading settings shared with the Audio Reader ----------
-  (function applyReaderSettings() {
-    var SPACING = {
-      normal: { line: 1.6, letter: "0em", word: "0em" },
-      wide:   { line: 1.9, letter: "0.03em", word: "0.12em" },
-      extra:  { line: 2.3, letter: "0.06em", word: "0.25em" }
-    };
-    var r = $("results").style;
-    var size = store("reader-size"), font = store("reader-font"), tint = store("reader-tint");
-    var sp = SPACING[store("reader-spacing") || "wide"] || SPACING.wide;
-    if (size) r.setProperty("--size", Math.min(+size, 30) + "px");
-    if (font) r.setProperty("--font", font);
-    if (tint) r.setProperty("--tint", tint);
-    r.setProperty("--line", sp.line);
-    r.setProperty("--letter", sp.letter);
-    r.setProperty("--word", sp.word);
-  })();
+  var SPACING = {
+    normal: { line: 1.6, letter: "0em", word: "0em" },
+    wide:   { line: 1.9, letter: "0.03em", word: "0.12em" },
+    extra:  { line: 2.3, letter: "0.06em", word: "0.25em" }
+  };
+
+  function applySettings() {
+    var m = document.querySelector("main").style;
+    var sp = SPACING[$("spacing").value] || SPACING.wide;
+    m.setProperty("--size", $("size").value + "px");
+    m.setProperty("--line", sp.line);
+    m.setProperty("--letter", sp.letter);
+    m.setProperty("--word", sp.word);
+    m.setProperty("--font", $("font").value);
+    m.setProperty("--tint", $("tint").value);
+    $("sizeVal").textContent = $("size").value + "px";
+    $("rateVal").textContent = parseFloat($("rate").value).toFixed(1) + "×";
+  }
+
+  // same saved keys as the Audio Reader, so both pages share one set of settings
+  ["size", "spacing", "font", "tint", "rate"].forEach(function (id) {
+    var el = $(id), v = store("reader-" + id);
+    if (v !== null && v !== undefined) el.value = v;
+    el.addEventListener("input", function () { store("reader-" + id, el.value); applySettings(); });
+  });
+  applySettings();
+
+  function loadVoices() {
+    if (!synth) return;
+    var all = synth.getVoices();
+    var en = all.filter(function (v) { return /^en/i.test(v.lang); });
+    var list = en.length ? en : all;
+    var saved = store("reader-voice") || "";
+    var sel = $("voice");
+    sel.innerHTML = "";
+    list.forEach(function (v) {
+      var o = document.createElement("option");
+      o.value = v.name;
+      o.textContent = v.name + " (" + v.lang + ")";
+      if (v.name === saved || (!saved && v.default)) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (!list.length) sel.innerHTML = "<option value=''>Default voice</option>";
+  }
+  loadVoices();
+  if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices;
+  $("voice").addEventListener("change", function () { store("reader-voice", this.value); });
 
   // ---------- input ----------
   function updateCount() {
