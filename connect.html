@@ -172,6 +172,7 @@
       <button id="pBack" title="Previous sentence">&#9664;&#9664;</button>
       <button id="pPlay" class="primary" title="Read everything aloud">&#9654; Read all</button>
       <button id="pFwd" title="Next sentence">&#9654;&#9654;</button>
+      <button id="pClose" title="Close these results (they stay saved) so you can open another">&#10005; Close</button>
       <span class="where" id="pWhere"></span>
     </div>
   </section>
@@ -266,7 +267,8 @@
   $("topic").value = store("connect-topic") || "";
   updateCount();
 
-  $("clear").addEventListener("click", function () {
+  // Clear the passage and results; saved results stay in the list below.
+  function clearAll() {
     stopReading();
     spans = [];
     $("playerRow").classList.remove("on");
@@ -274,6 +276,11 @@
     $("results").innerHTML = "";
     $("status").textContent = "";
     updateCount();
+  }
+  $("clear").addEventListener("click", clearAll);
+  $("pClose").addEventListener("click", function () {
+    clearAll();
+    window.scrollTo({ top: 0, behavior: "smooth" });
   });
 
   $("go").addEventListener("click", async function () {
