@@ -174,7 +174,8 @@
       <button id="play" class="primary" title="Play / pause (space)">&#9654; Play</button>
       <button id="fwd" title="Next sentence (→)">&#9654;&#9654;</button>
       <button id="restart" title="Back to the start">Restart</button>
-      <button id="toConnect" title="Turn this page or section into business and sports examples">Make it real &rarr;</button>
+      <button id="toConnect" title="Turn this page or section into everyday business examples">Make it real &rarr;</button>
+      <button id="closeReading" title="Close this reading (your spot is saved) so you can open another">&#10005; Close reading</button>
     </div>
     <div class="row">
       <label for="rate">Speed <span id="rateVal">1.0×</span></label>
@@ -691,12 +692,31 @@
   }
   showSaved();
 
+  // Close the open reading: your spot is already saved, so you can switch to another.
+  function closeReading() {
+    stop();
+    sentences = [];
+    readingId = "";
+    sourceUrl = "";
+    setUrlParam("");
+    $("url").value = "";
+    $("file").value = "";
+    $("pasteBox").value = "";
+    $("text").innerHTML = "";
+    $("text").classList.remove("on");
+    $("player").classList.remove("on");
+    $("loadStatus").textContent = "";
+    showSaved();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   // ---------- controls ----------
 
   $("play").addEventListener("click", function () { playing ? pause() : play(); });
   $("back").addEventListener("click", function () { jump(current - 1); });
   $("fwd").addEventListener("click", function () { jump(current + 1); });
   $("restart").addEventListener("click", function () { jump(0); });
+  $("closeReading").addEventListener("click", closeReading);
   // Send the current page/section (plus the next one if it's short) to the Real-World Connector
   $("toConnect").addEventListener("click", function () {
     if (!sentences.length) return;
