@@ -55,6 +55,15 @@
       word-spacing: var(--word);
       background: var(--tint);
     }
+    .s { cursor: pointer; border-radius: 4px; }
+    .s:hover { background: rgba(0, 0, 0, .05); }
+    .s.now { background: #ffe58a; }
+    #results.focus.reading .s:not(.now) { opacity: .3; }
+    #results.focus.reading .s.now { background: transparent; text-decoration: underline 3px #e0a800; text-underline-offset: 6px; }
+    .player-row { display: none; margin-top: 10px; }
+    .player-row.on { display: flex; }
+    .player-row button { padding: 8px 14px; }
+    .player-row .where { font-size: 14px; color: var(--muted); }
     .settings-bar { position: sticky; top: 0; z-index: 5; padding: 14px 24px; }
     .settings-bar summary { cursor: pointer; color: var(--brand); font-weight: bold; }
     .settings-bar label { font-size: 14px; color: var(--muted); }
@@ -142,7 +151,16 @@
         <label for="voice">Voice</label>
         <select id="voice"></select>
       </div>
+      <div class="row">
+        <label><input type="checkbox" id="focus"> Focus mode: fade everything except the sentence being read</label>
+      </div>
     </details>
+    <div class="row player-row" id="playerRow">
+      <button id="pBack" title="Previous sentence">&#9664;&#9664;</button>
+      <button id="pPlay" class="primary" title="Read everything aloud">&#9654; Read all</button>
+      <button id="pFwd" title="Next sentence">&#9654;&#9654;</button>
+      <span class="where" id="pWhere"></span>
+    </div>
   </section>
 
   <section class="card">
@@ -200,13 +218,19 @@
     m.setProperty("--tint", $("tint").value);
     $("sizeVal").textContent = $("size").value + "px";
     $("rateVal").textContent = parseFloat($("rate").value).toFixed(1) + "×";
+    $("results").classList.toggle("focus", $("focus").checked);
   }
 
   // same saved keys as the Audio Reader, so both pages share one set of settings
+  var fv = store("reader-focus");
+  $("focus").checked = fv === "1";
+  $("focus").addEventListener("change", function () { store("reader-focus", this.checked ? "1" : "0"); applySettings(); });
+
   ["size", "spacing", "font", "tint", "rate"].forEach(function (id) {
     var el = $(id), v = store("reader-" + id);
     if (v !== null && v !== undefined) el.value = v;
     el.addEventListener("input", function () { store("reader-" + id, el.value); applySettings(); });
+    if (id === "rate") el.addEventListener("change", function () { if (playing) speakCurrent(); });
   });
   applySettings();
 
@@ -229,7 +253,7 @@
   }
   loadVoices();
   if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = loadVoices;
-  $("voice").addEventListener("change", function () { store("reader-voice", this.value); });
+  $("voice").addEventListener("change", function () { store("reader-voice", this.value); if (playing) speakCurrent(); });
 
   // ---------- input ----------
   function updateCount() {
@@ -249,6 +273,9 @@
   updateCount();
 
   $("clear").addEventListener("click", function () {
+    stopReading();
+    spans = [];
+    $("playerRow").classList.remove("on");
     $("passage").value = "";
     $("results").innerHTML = "";
     $("status").textContent = "";
@@ -301,13 +328,30 @@
   }
   function list(x) { return Array.isArray(x) ? x : []; }
 
+  // Same sentence splitting as the Audio Reader
+  function splitSentences(text) {
+    var parts = String(text || "").match(/[^.!?]+(?:[.!?]+["')\]]*|$)\s*/g) || [];
+    return parts.map(function (x) { return x.trim(); }).filter(Boolean);
+  }
+
+  // Put text into an element as clickable, highlightable sentences.
+  function addSentences(parent, text) {
+    splitSentences(text).forEach(function (t) {
+      parent.appendChild(el("span", "s", t));
+      parent.appendChild(document.createTextNode(" "));
+    });
+    return parent;
+  }
+  function textEl(tag, cls, text) { return addSentences(el(tag, cls), text); }
+
   function card(title, badge) {
     var c = el("section", "card");
     var head = el("div", "card-head");
-    var h = el("h2", null, title);
+    var h = el("h2");
+    addSentences(h, title);
     if (badge) h.appendChild(el("span", "badge", badge));
     var btn = el("button", "listen", "▶ Listen");
-    btn.addEventListener("click", function () { listen(c, btn); });
+    btn.addEventListener("click", function () { listenCard(c, btn); });
     head.appendChild(h);
     head.appendChild(btn);
     c.appendChild(head);
@@ -315,16 +359,17 @@
   }
 
   function render(d) {
+    stopReading();
     var out = $("results");
     out.innerHTML = "";
 
     var c1 = card("The big idea");
-    c1.appendChild(el("p", "big", d.big_idea || ""));
+    c1.appendChild(textEl("p", "big", d.big_idea || ""));
     var pts = list(d.from_reading);
     if (pts.length) {
-      c1.appendChild(el("p", null, "What the reading says:"));
+      c1.appendChild(textEl("p", null, "What the reading says:"));
       var ul = el("ul");
-      pts.forEach(function (p) { ul.appendChild(el("li", null, p)); });
+      pts.forEach(function (p) { ul.appendChild(textEl("li", null, p)); });
       c1.appendChild(ul);
     }
     c1.appendChild(el("p", "check-note", "AI-made. Check these points against your book before you study them."));
@@ -334,16 +379,16 @@
     var c3 = card("In your world", "Business");
     list(d.examples || d.business).forEach(function (x) {
       var b = el("div", "ex");
-      b.appendChild(el("strong", null, x.title));
-      b.appendChild(document.createTextNode(x.example));
-      if (x.link) b.appendChild(el("span", "link", "How it matches the reading: " + x.link));
+      b.appendChild(textEl("strong", null, x.title));
+      addSentences(b, x.example);
+      if (x.link) b.appendChild(textEl("span", "link", "How it matches the reading: " + x.link));
       c3.appendChild(b);
     });
     out.appendChild(c3);
 
     if (d.lecture_bridge) {
       var c5 = card("Connect it to lecture and the exam");
-      c5.appendChild(el("p", null, d.lecture_bridge));
+      c5.appendChild(textEl("p", null, d.lecture_bridge));
       out.appendChild(c5);
     }
 
@@ -352,47 +397,125 @@
       var c6 = card("Check yourself");
       qs.forEach(function (q) {
         var det = el("details", "q");
-        det.appendChild(el("summary", null, q.question));
-        det.appendChild(el("p", null, q.answer));
+        det.appendChild(textEl("summary", null, q.question));
+        det.appendChild(textEl("p", "answer", q.answer));
         c6.appendChild(det);
       });
       out.appendChild(c6);
     }
+
+    spans = Array.prototype.slice.call(out.querySelectorAll(".s"));
+    spans.forEach(function (sp, i) {
+      sp.addEventListener("click", function (e) {
+        if (sp.closest("summary")) return;          // clicking a question opens its answer instead
+        e.preventDefault();
+        startReading(i, spans.length - 1, null);
+      });
+    });
+    $("playerRow").classList.add("on");
+    current = 0;
+    showWhere();
     out.firstChild.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  // ---------- listen ----------
-  var speakingBtn = null;
-  function listen(container, btn) {
-    if (!synth) { alert("Your browser can't read aloud. Try Chrome, Edge or Safari."); return; }
-    var wasMe = speakingBtn === btn;
-    synth.cancel();
-    if (speakingBtn) { speakingBtn.classList.remove("on"); speakingBtn.textContent = "▶ Listen"; speakingBtn = null; }
-    if (wasMe) return;
-    var parts = [];
-    container.querySelectorAll("h2, p, li, dt, dd, .ex, summary").forEach(function (n) {
-      if (n.closest(".ex") && !n.classList.contains("ex")) return;   // .ex is read whole, including its "link" line
-      if (n.classList.contains("check-note")) return;
-      var t = n.cloneNode(true);
-      t.querySelectorAll(".badge").forEach(function (b) { b.remove(); });
-      parts.push(t.textContent.trim());
-    });
-    var name = store("reader-voice");
-    var voice = synth.getVoices().filter(function (v) { return v.name === name; })[0];
-    var rate = parseFloat(store("reader-rate") || "1");
-    speakingBtn = btn;
-    btn.classList.add("on");
-    btn.textContent = "■ Stop";
-    parts.forEach(function (p, i) {
-      var u = new SpeechSynthesisUtterance(p);
-      u.rate = rate;
-      if (voice) u.voice = voice;
-      if (i === parts.length - 1) u.onend = function () {
-        if (speakingBtn === btn) { btn.classList.remove("on"); btn.textContent = "▶ Listen"; speakingBtn = null; }
-      };
-      synth.speak(u);
-    });
+  // ---------- reading aloud, one sentence at a time with highlighting ----------
+  var spans = [], current = 0, endAt = 0, playing = false, token = 0, cardBtn = null;
+
+  function skippable(sp) {
+    // answers stay silent until you open them
+    var det = sp.closest("details");
+    return det && !det.open && !sp.closest("summary");
   }
+
+  function startReading(from, to, btn) {
+    if (!synth) { alert("Your browser can't read aloud. Try Chrome, Edge or Safari."); return; }
+    setCardBtn(btn);
+    current = from;
+    endAt = to;
+    playing = true;
+    $("pPlay").innerHTML = "&#10074;&#10074; Pause";
+    $("results").classList.add("reading");
+    speakCurrent();
+  }
+
+  function speakCurrent() {
+    synth.cancel();
+    while (current <= endAt && spans[current] && skippable(spans[current])) current++;
+    if (current > endAt || !spans[current]) { stopReading(); return; }
+    var my = ++token;
+    var u = new SpeechSynthesisUtterance(spans[current].textContent);
+    u.rate = parseFloat($("rate").value);
+    var v = synth.getVoices().filter(function (x) { return x.name === $("voice").value; })[0];
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.onend = function () {
+      if (my !== token || !playing) return;
+      current++;
+      speakCurrent();
+    };
+    u.onerror = function (e) {
+      if (my !== token || e.error === "interrupted" || e.error === "canceled") return;
+      stopReading();
+      $("pWhere").textContent = "Couldn't play audio (" + e.error + "). Try another voice or browser.";
+    };
+    highlight();
+    synth.speak(u);
+  }
+
+  function stopReading() {
+    playing = false;
+    token++;
+    if (synth) synth.cancel();
+    $("pPlay").innerHTML = "&#9654; Read all";
+    $("results").classList.remove("reading");
+    setCardBtn(null);
+    spans.forEach(function (sp) { sp.classList.remove("now"); });
+    showWhere();
+  }
+
+  function setCardBtn(btn) {
+    if (cardBtn) { cardBtn.classList.remove("on"); cardBtn.textContent = "▶ Listen"; }
+    cardBtn = btn;
+    if (btn) { btn.classList.add("on"); btn.textContent = "■ Stop"; }
+  }
+
+  function highlight() {
+    spans.forEach(function (sp, i) { sp.classList.toggle("now", i === current); });
+    showWhere();
+    var sp = spans[current];
+    if (!sp) return;
+    var r = sp.getBoundingClientRect();
+    var top = document.querySelector(".settings-bar").getBoundingClientRect().bottom;
+    if (r.top < top + 10 || r.bottom > window.innerHeight - 40) {
+      window.scrollBy({ top: r.top - top - 80, behavior: "smooth" });
+    }
+  }
+
+  function showWhere() {
+    $("pWhere").textContent = spans.length ? "Sentence " + Math.min(current + 1, spans.length) + " of " + spans.length : "";
+  }
+
+  // Listen button on one card: read just that card
+  function listenCard(c, btn) {
+    if (cardBtn === btn) { stopReading(); return; }
+    var mine = c.querySelectorAll(".s");
+    if (!mine.length) return;
+    startReading(spans.indexOf(mine[0]), spans.indexOf(mine[mine.length - 1]), btn);
+  }
+
+  $("pPlay").addEventListener("click", function () {
+    if (playing) { stopReading(); return; }
+    startReading(current >= spans.length ? 0 : current, spans.length - 1, null);
+  });
+  $("pBack").addEventListener("click", function () {
+    current = Math.max(0, current - 1);
+    if (playing) speakCurrent(); else highlightIdle();
+  });
+  $("pFwd").addEventListener("click", function () {
+    current = Math.min(spans.length - 1, current + 1);
+    if (playing) speakCurrent(); else highlightIdle();
+  });
+  function highlightIdle() { highlight(); }
+  window.addEventListener("beforeunload", function () { if (synth) synth.cancel(); });
 
   // ---------- saved results (this browser only) ----------
   function getSaved() { try { return JSON.parse(store("connect-saved") || "[]"); } catch (e) { return []; } }
